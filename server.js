@@ -1,9 +1,7 @@
 const express = require('express');
 const app = express();
 app.use(express.json());
-
 const admin = require('firebase-admin');
-
 const serviceAccount = {
   type: "service_account",
   project_id: "voicelink-64e11",
@@ -14,44 +12,31 @@ const serviceAccount = {
   auth_uri: "https://accounts.google.com/o/oauth2/auth",
   token_uri: "https://oauth2.googleapis.com/token",
 };
-
 admin.initializeApp({
   credential: admin.credential.cert(serviceAccount),
   databaseURL: "https://voicelink-64e11-default-rtdb.firebaseio.com"
 });
-
 const db = admin.database();
-
 db.ref('users').on('child_changed', async (snapshot) => {
   const userId = snapshot.key;
   const data = snapshot.val();
-
   if (data?.incomingCall?.status === 'calling') {
     const fcmToken = data.fcmToken;
     if (!fcmToken) return;
-
     const message = {
       token: fcmToken,
-      notification: {
-        title: 'Входящий звонок',
-        body: `${data.incomingCall.callerName} звонит вам`,
-      },
       data: {
         type: 'incoming_call',
-        callerId: data.incomingCall.callerId,
-        callerName: data.incomingCall.callerName,
-        roomId: data.incomingCall.roomId,
+        callerId: data.incomingCall.callerId || '',
+        callerName: data.incomingCall.callerName || '',
+        roomId: data.incomingCall.roomId || '',
         audioOnly: String(data.incomingCall.audioOnly || false),
       },
       android: {
         priority: 'high',
-        notification: {
-          channelId: 'voicelink_calls',
-          priority: 'max',
-        }
+        ttl: 30000,
       }
     };
-
     try {
       await admin.messaging().send(message);
       console.log('FCM sent to:', userId);
@@ -60,8 +45,6 @@ db.ref('users').on('child_changed', async (snapshot) => {
     }
   }
 });
-
 app.get('/', (req, res) => res.send('VoiceLink FCM Server running'));
-
 const PORT = process.env.PORT || 3000;
 app.listen(PORT, () => console.log(`Server on port ${PORT}`));
